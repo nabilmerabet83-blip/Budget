@@ -1,0 +1,8 @@
+{
+  "appId": "com.nabil.monbudget",
+  "appName": "Mon budget",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_budget", "iconColor": "#1f6f5c" }
+  }
+}
