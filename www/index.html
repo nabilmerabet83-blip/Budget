@@ -61,7 +61,7 @@ function spentOn(d,id){var x=S.days[d];return x&&x.s&&x.s[id]?x.s[id]:0}
 function allowed(cat,d){
   var m=mk(d),n=+d.slice(8),sb=0,i;
   for(i=1;i<n;i++)sb+=spentOn(m+"-"+p2(i),cat.id);
-  return cat.amt/dim(m)*n-sb;
+  return (cat.amt-sb)/(dim(m)-n+1);
 }
 function monthSpent(cat,m){var t=0,i;for(i=1;i<=dim(m);i++)t+=spentOn(m+"-"+p2(i),cat.id);return t}
 function today(){return ymd(now())}
