@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mon budget</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6b66;--line:#e4e2dc;--ac:#1f6f5c;--bad:#b3392f;--warn:#fbeed0;--badbg:#f9dedb;--ok:#dff1ea}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--card:#222221;--tx:#efeeea;--mut:#a3a29c;--line:#333331;--ac:#5cc2a6;--bad:#ef7d72;--warn:#4a3d1c;--badbg:#4a2622;--ok:#1f3b33}}
+:root[data-theme="dark"]{--bg:#161615;--card:#222221;--tx:#efeeea;--mut:#a3a29c;--line:#333331;--ac:#5cc2a6;--bad:#ef7d72;--warn:#4a3d1c;--badbg:#4a2622;--ok:#1f3b33}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--mut);font-size:14px;margin-bottom:12px}
+.tabs{display:flex;gap:6px;margin:10px 0}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:10px;font-size:15px}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{min-width:0}
+.sp{justify-content:space-between}
+.mut{color:var(--mut);font-size:13px}
+.big{font-size:22px;font-weight:650}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ac)}
+.bar i.over{background:var(--bad)}
+input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px}
+button.p{padding:10px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-size:15px;white-space:nowrap}
+button.s{padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);font-size:15px}
+button.x{border:0;background:none;color:var(--bad);font-size:18px;padding:6px}
+.ban{padding:10px 12px;border-radius:12px;margin-bottom:10px;font-size:14px}
+.ban.w{background:var(--warn)}.ban.b{background:var(--badbg);color:var(--bad)}.ban.g{background:var(--ok)}
+.neg{color:var(--bad)}
+textarea{width:100%;min-height:90px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--tx);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Mon budget</h1>
+<div class="sub" id="sub"></div>
+<div id="ban"></div>
+<div class="tabs"><button id="t1">Aujourd’hui</button><button id="t2">Budget du mois</button></div>
+<div id="view"></div>
+</main>
+<script>
+var KEY="budget-app-v1",S={months:{},days:{},hour:"20:00",notified:""},tab="today",saveOK=true;
+try{var r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}try{sched()}catch(e){}}
+function p2(n){return(n<10?"0":"")+n}
+function ymd(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function fmt(n){return Math.round(n).toLocaleString("fr-FR")+" DA"}
+function now(){return new Date()}
+function mk(d){return d.slice(0,7)}
+function dim(m){var a=m.split("-");return new Date(+a[0],+a[1],0).getDate()}
+function mname(m){var a=m.split("-");return new Date(+a[0],+a[1]-1,1).toLocaleDateString("fr-FR",{month:"long",year:"numeric"})}
+function spentOn(d,id){var x=S.days[d];return x&&x.s&&x.s[id]?x.s[id]:0}
+function allowed(cat,d){
+  var m=mk(d),n=+d.slice(8),sb=0,i;
+  for(i=1;i<n;i++)sb+=spentOn(m+"-"+p2(i),cat.id);
+  return cat.amt/dim(m)*n-sb;
+}
+function monthSpent(cat,m){var t=0,i;for(i=1;i<=dim(m);i++)t+=spentOn(m+"-"+p2(i),cat.id);return t}
+function today(){return ymd(now())}
+function logged(d){var x=S.days[d];return !!(x&&(x.logged||(x.s&&Object.keys(x.s).length)))}
+function cats(m){return S.months[m]?S.months[m].cats:null}
+
+function banners(){
+  var t=today(),m=mk(t),c=cats(m),h="",hh=now().getHours()*60+now().getMinutes(),rt=S.hour.split(":"),rm=+rt[0]*60+(+rt[1]);
+  if(!c){return '<div class="ban w">Nouveau mois : saisis ton budget dans l’onglet « Budget du mois ».</div>'}
+  var y=new Date();y.setDate(y.getDate()-1);var yd=ymd(y);
+  if(mk(yd)===m&&!logged(yd))h+='<div class="ban w">Tu n’as rien saisi hier. Pense à renseigner tes dépenses.</div>';
+  if(!logged(t)&&hh>=rm)h+='<div class="ban w">Rien saisi aujourd’hui. Renseigne tes dépenses ou marque « Rien dépensé ».</div>';
+  var over=c.filter(function(k){return spentOn(t,k.id)>Math.max(0,allowed(k,t))+0.5});
+  if(over.length)h+='<div class="ban b">Budget du jour dépassé : '+over.map(function(k){return esc(k.name)}).join(", ")+'. Le surplus est retiré des jours suivants.</div>';
+  return h;
+}
+
+function viewToday(){
+  var t=today(),m=mk(t),c=cats(m);
+  if(!c)return '<div class="card">Aucun budget pour '+mname(m)+'.<br><br><button class="p" onclick="go(\'month\')">Saisir le budget</button></div>';
+  var tot=0,sp=0,allT=0,spT=0,h="";
+  c.forEach(function(k){var a=Math.max(0,allowed(k,t)),s=spentOn(t,k.id);allT+=a;spT+=s;tot+=k.amt;sp+=monthSpent(k,m)});
+  h+='<div class="card"><div class="mut">Reste à dépenser aujourd’hui (total)</div><div class="big '+(allT-spT<0?'neg':'')+'">'+fmt(allT-spT)+'</div><div class="mut">Mois : '+fmt(sp)+' dépensés sur '+fmt(tot)+'</div>'+(S.months[m].salary?'<div class="mut">Salaire : '+fmt(S.months[m].salary)+' · Épargne prévue : '+fmt(S.months[m].salary-tot)+' · Épargne actuelle : <b class="'+(S.months[m].salary-sp<0?'neg':'')+'">'+fmt(S.months[m].salary-sp)+'</b></div>':'')+'</div>';
+  c.forEach(function(k){
+    var a=allowed(k,t),aa=Math.max(0,a),s=spentOn(t,k.id),left=aa-s,pc=aa>0?Math.min(100,s/aa*100):(s>0?100:0),ms=monthSpent(k,m);
+    h+='<div class="card"><div class="row sp"><b>'+esc(k.name)+'</b><span class="mut">Mois : '+fmt(ms)+' / '+fmt(k.amt)+'</span></div>'+
+    '<div class="bar"><i class="'+(s>aa+0.5?'over':'')+'" style="width:'+pc+'%"></i></div>'+
+    '<div class="row sp"><span class="mut">Autorisé aujourd’hui : '+fmt(aa)+'</span><span class="'+(left<-0.5?'neg':'')+'">Reste : '+fmt(left)+'</span></div>'+
+    '<div class="mut" style="margin:4px 0 8px">Dépensé aujourd’hui : '+fmt(s)+'</div>'+
+    '<div class="row"><input type="number" inputmode="decimal" id="in-'+k.id+'" placeholder="Montant dépensé"><button class="p" onclick="addSp(\''+k.id+'\')">Ajouter</button></div></div>';
+  });
+  h+='<div class="row"><button class="s" onclick="zero()">Rien dépensé aujourd’hui</button>'+(S.days[t]&&S.days[t].s?'<button class="s" onclick="resetDay()">Effacer la journée</button>':'')+'</div>';
+  return h;
+}
+function addSp(id){
+  var v=parseFloat(document.getElementById("in-"+id).value);if(!(v>0))return;
+  var t=today();S.days[t]=S.days[t]||{s:{}};S.days[t].s=S.days[t].s||{};var k0=cats(mk(t)).filter(function(k){return k.id===id})[0],was=S.days[t].s[id]||0;S.days[t].s[id]=was+v;S.days[t].logged=true;save();render();
+  if(k0){var a=Math.max(0,allowed(k0,t));if(was+v>a+0.5&&was<=a+0.5)notify("Budget du jour dépassé : "+k0.name+" ("+fmt(was+v-a)+" en trop, retiré des jours suivants).")}
+}
+function zero(){var t=today();S.days[t]=S.days[t]||{s:{}};S.days[t].logged=true;save();render()}
+function resetDay(){if(!confirm("Effacer les dépenses d’aujourd’hui ?"))return;delete S.days[today()];save();render()}
+
+function viewMonth(){
+  var m=mk(today()),c=cats(m),h="";
+  var draft=window.draft||(window.draft=c?JSON.parse(JSON.stringify(c)):[]);
+  if(window.draftSal==null)window.draftSal=(S.months[m]&&S.months[m].salary)||0;
+  if(!c){
+    var pm=Object.keys(S.months).sort().pop();
+    h+='<div class="card"><b>Budget de '+mname(m)+'</b><div class="mut">Ajoute tes familles de dépenses et le montant alloué à chacune.</div>'+(pm&&!draft.length?'<br><button class="s" onclick="copyPrev(\''+pm+'\')">Reprendre le mois précédent</button>':'')+'</div>';
+  }else h+='<div class="card"><b>Budget de '+mname(m)+'</b><div class="mut">Modifier un montant recalcule les budgets quotidiens.</div></div>';
+  h+='<div class="card"><div class="mut" style="margin-bottom:6px">Salaire mensuel</div><input type="number" inputmode="decimal" value="'+(draftSal||"")+'" oninput="draftSal=parseFloat(this.value)||0;tot()" placeholder="Salaire du mois en DA"></div>';
+  draft.forEach(function(k,i){
+    h+='<div class="card row"><input style="flex:2" value="'+esc(k.name)+'" onchange="draft['+i+'].name=this.value" placeholder="Famille"><input style="flex:1.2" type="number" inputmode="decimal" value="'+(k.amt||"")+'" onchange="draft['+i+'].amt=parseFloat(this.value)||0;tot()" placeholder="DA"><button class="x" onclick="rm('+i+')">✕</button></div>';
+  });
+  h+='<div class="row" style="margin-bottom:10px"><button class="s" onclick="addCat()">+ Ajouter une famille</button></div>';
+  var dt=draft.reduce(function(a,k){return a+(k.amt||0)},0);
+  h+='<div class="card row sp"><span>Total réparti</span><b id="tot">'+fmt(dt)+'</b></div>';
+  h+='<div class="card row sp"><span>Épargne prévue</span><b id="epg" class="'+(draftSal-dt<0?'neg':'')+'">'+fmt(draftSal-dt)+'</b></div>';
+  h+='<button class="p" style="width:100%" onclick="saveBud()">Enregistrer le budget</button>';
+  h+='<div class="card" style="margin-top:14px"><b>Rappels</b><div class="mut" style="margin:4px 0 8px">Rappel si rien n’est saisi après cette heure :</div><div class="row"><input type="time" value="'+S.hour+'" onchange="S.hour=this.value;save()"><button class="s" onclick="askN()">Activer les notifications</button></div><div class="mut" style="margin-top:8px">Le rappel arrive même si l’application est fermée. Un dépassement du budget du jour déclenche aussi une alerte.</div></div>';
+  h+='<div class="card"><b>Mes données</b><div class="mut" style="margin:4px 0 8px">Pour transférer tes dépenses : copie les données depuis l’ancienne version, colle-les ici puis « Importer ». « Exporter » sert de sauvegarde.</div><textarea id="io" placeholder="Données à importer ou exportées"></textarea><div class="row" style="margin-top:8px"><button class="s" onclick="exportData()">Exporter</button><button class="p" onclick="importData()">Importer</button></div></div>';
+  return h;
+}
+function tot(){var dt=draft.reduce(function(a,k){return a+(k.amt||0)},0),e=document.getElementById("tot"),g=document.getElementById("epg");if(e)e.textContent=fmt(dt);if(g){g.textContent=fmt(draftSal-dt);g.className=draftSal-dt<0?"neg":""}}
+function addCat(){draft.push({id:"c"+Date.now(),name:"",amt:0});render()}
+function rm(i){draft.splice(i,1);render()}
+function copyPrev(pm){window.draft=JSON.parse(JSON.stringify(S.months[pm].cats));window.draftSal=S.months[pm].salary||0;render()}
+function saveBud(){
+  var d=draft.filter(function(k){return k.name.trim()});
+  if(!d.length){alert&&0;return}
+  S.months[mk(today())]={cats:d,salary:draftSal||0};window.draft=null;window.draftSal=null;save();tab="today";render();
+}
+function LN(){var C=window.Capacitor;if(!C)return null;return (C.Plugins&&C.Plugins.LocalNotifications)||(C.registerPlugin?C.registerPlugin("LocalNotifications"):null)}
+function askN(){var L=LN();if(!L){try{Notification.requestPermission()}catch(e){}return}
+  L.requestPermissions().then(function(r){if(r.display==="granted"){sched();alert("Rappels activés.")}else alert("Autorise les notifications dans les réglages du téléphone.")}).catch(function(){})}
+function notify(msg){var L=LN();if(L){L.schedule({notifications:[{id:900+Math.floor(Math.random()*90),title:"Mon budget",body:msg,smallIcon:"ic_stat_budget"}]}).catch(function(){});return}
+  try{if(window.Notification&&Notification.permission==="granted")new Notification("Mon budget",{body:msg})}catch(e){}}
+/* Rappels quotidiens programmés dans le téléphone (fonctionnent même appli fermée) */
+function sched(){var L=LN();if(!L)return;
+  var ids=[],i;for(i=1;i<=21;i++)ids.push({id:i});
+  L.cancel({notifications:ids}).catch(function(){}).then(function(){
+    var rt=S.hour.split(":"),n=now(),list=[];
+    for(i=0;i<21;i++){var d=new Date(n.getFullYear(),n.getMonth(),n.getDate()+i,+rt[0],+rt[1],0);
+      if(d<=n)continue;if(i===0&&logged(ymd(d)))continue;
+      list.push({id:i+1,title:"Mon budget",body:"Tu n’as rien saisi aujourd’hui. Renseigne tes dépenses.",schedule:{at:d,allowWhileIdle:true},smallIcon:"ic_stat_budget"})}
+    if(list.length)L.schedule({notifications:list}).catch(function(){});
+  })}
+function exportData(){var t=JSON.stringify(S),e=document.getElementById("io");e.value=t;e.select();
+  try{navigator.clipboard.writeText(t).then(function(){alert("Données copiées.")},function(){})}catch(x){}}
+function importData(){var v=document.getElementById("io").value.trim();if(!v){alert("Colle d’abord tes données dans la zone.");return}
+  try{var d=JSON.parse(v);if(!d||!d.months||!d.days)throw 0;if(!confirm("Remplacer les données de l’application par celles collées ?"))return;
+    S=Object.assign({months:{},days:{},hour:"20:00",notified:""},d);save();window.draft=null;window.draftSal=null;sched();alert("Données importées.");render()}
+  catch(x){alert("Ces données ne sont pas valides.")}}
+function check(){
+  var t=today(),c=cats(mk(t));if(!c)return;
+  var n=now(),rt=S.hour.split(":");
+  if(!logged(t)&&n.getHours()*60+n.getMinutes()>=+rt[0]*60+(+rt[1])&&S.notified!==t&&!LN()){S.notified=t;save();notify("Tu n’as rien saisi aujourd’hui.")}
+}
+function go(x){tab=x;render()}
+function render(){
+  document.getElementById("sub").textContent=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  document.getElementById("ban").innerHTML=banners();
+  document.getElementById("t1").className=tab==="today"?"on":"";
+  document.getElementById("t2").className=tab==="month"?"on":"";
+  document.getElementById("view").innerHTML=tab==="today"?viewToday():viewMonth();
+}
+document.getElementById("t1").onclick=function(){go("today")};
+document.getElementById("t2").onclick=function(){go("month")};
+if(!cats(mk(today())))tab="month";
+render();check();setInterval(function(){check();if(tab==="today"&&!document.activeElement.value)render()},60000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden){check();if(tab==="today")render()}});
+setTimeout(sched,500);
+</script>
+</body>
+</html>
